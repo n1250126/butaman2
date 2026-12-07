@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>登校・オンライン受講判断カレンダー</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Noto Sans JP & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+  <!-- 外部CSSの読み込み -->
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="min-h-screen flex flex-col select-none sm:select-auto">
+
+  <!-- トースト通知コンテナ -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- モーダル（確認ダイアログ・データ共有用） -->
+  <div id="custom-modal" class="fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-md w-full p-6 transform transition-all">
+      <h3 id="modal-title" class="text-lg font-bold text-slate-800 mb-2">タイトル</h3>
+      <p id="modal-message" class="text-sm text-slate-600 mb-4 leading-relaxed">メッセージ</p>
+      <div id="modal-extra-content" class="mb-4 hidden"></div>
+      <div class="flex justify-end gap-2">
+        <button id="modal-cancel-btn" class="px-4 py-2 text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition">キャンセル</button>
+        <button id="modal-confirm-btn" class="px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-xs transition">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= ヘッダー ================= -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-[1600px] mx-auto px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+      
+      <!-- 左側：アプリアイコン＆タイトル -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-white shadow-sm shrink-0">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 14l9-5-9-5-9 5 9 5z"/>
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 14l6.16-3.422a12.083 12.083 0 01.665 6.479A11.952 11.952 0 0012 20.055a11.952 11.952 0 00-6.824-2.998 12.078 12.078 0 01.665-6.479L12 14z"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold text-slate-800 leading-tight">登校・オンライン受講判断カレンダー</h1>
+          <p id="header-subtitle" class="text-xs text-blue-600 font-medium mt-0.5">生徒モード（山田 太郎）：授業ごとに対面 / オンラインを選択</p>
+        </div>
+      </div>
+
+      <!-- 中央：月切り替えコントロール -->
+      <div class="flex items-center gap-2 bg-slate-50 px-2.5 py-1 rounded-xl border border-slate-200/80">
+        <button id="btn-today" class="px-2.5 py-1 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 rounded-lg shadow-2xs transition active:scale-95">
+          今日
+        </button>
+        <div class="flex items-center gap-1">
+          <button id="btn-prev-month" class="p-1.5 text-slate-600 hover:text-blue-600 hover:bg-white rounded-lg transition" title="前月">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M15 19l-7-7 7-7"/></svg>
+          </button>
+          <span id="current-month-display" class="text-base sm:text-lg font-bold text-slate-800 px-2 min-w-[115px] text-center tracking-tight">2026年 11月</span>
+          <button id="btn-next-month" class="p-1.5 text-slate-600 hover:text-blue-600 hover:bg-white rounded-lg transition" title="次月">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- 右側：モード切替・生徒選択・ユーティリティ -->
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- モード切替トグル -->
+        <div class="bg-slate-100 p-1 rounded-xl flex items-center border border-slate-200/70">
+          <button id="mode-student-btn" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition flex items-center gap-1.5 bg-blue-600 text-white shadow-xs">
+            <span>🎓</span> 生徒モード
+          </button>
+          <button id="mode-teacher-btn" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition flex items-center gap-1.5 text-slate-600 hover:text-slate-900">
+            <span>👩‍🏫</span> 先生モード <span class="hidden xl:inline text-xs font-normal opacity-90">(授業セット・出席)</span>
+          </button>
+        </div>
+
+        <!-- 生徒選択ドロップダウン（生徒モード時） -->
+        <div id="student-selector-wrapper" class="relative">
+          <select id="student-select" class="appearance-none bg-blue-50/80 hover:bg-blue-100/80 text-blue-700 font-semibold text-xs sm:text-sm pl-3 pr-8 py-2 rounded-xl border border-blue-200/80 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer transition">
+            <!-- JSで動的生成 -->
+          </select>
+          <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2.5 text-blue-600">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+          </div>
+        </div>
+
+        <!-- 共有・保存 / リセットボタン -->
+        <div class="flex items-center gap-1.5">
+          <button id="btn-export" class="px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl shadow-2xs flex items-center gap-1.5 transition" title="データのエクスポート・共有">
+            <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"/></svg>
+            <span class="hidden sm:inline">共有・保存</span>
+          </button>
+          <button id="btn-reset" class="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 border border-slate-200 rounded-xl transition" title="初期データにリセット">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= サブヘッダー（ステータスバー） ================= -->
+    <div class="bg-slate-50/90 border-t border-slate-200/80 px-4 py-2">
+      <div class="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-3">
+        
+        <!-- 左側：現在の画面バッジと操作説明 -->
+        <div class="flex items-center gap-2.5 text-xs sm:text-sm">
+          <span id="screen-badge" class="px-2.5 py-0.5 rounded-md font-bold text-xs bg-blue-600 text-white shadow-2xs shrink-0">
+            生徒画面
+          </span>
+          <p id="screen-instruction" class="text-slate-600 font-medium">
+            授業の<strong class="text-slate-800">4日前まで</strong>に「🏫 対面」か「💻 オンライン」を選択します（3日前以降はロックされ、未選択は自動対面）。
+          </p>
+        </div>
+
+        <!-- 右側：基準日シミュレーター＆今月のサマリー＆検索ボックス -->
+        <div class="flex flex-wrap items-center gap-2.5 ml-auto">
+          <!-- シミュレーション基準日コントロール -->
+          <div class="bg-amber-50/90 border border-amber-200/90 rounded-xl px-2.5 py-1 text-xs flex items-center gap-1.5 shadow-2xs" title="この日付を基準に「3日前ロック」が判定されます">
+            <span class="font-bold text-amber-800 flex items-center gap-1">🕒 基準日:</span>
+            <button id="btn-sim-prev" class="px-1.5 py-0.5 bg-white hover:bg-amber-100 text-amber-800 border border-amber-200 rounded font-bold transition" title="基準日を1日戻す">◀</button>
+            <input type="date" id="sim-date-input" value="2026-11-12" class="bg-white border border-amber-200 rounded px-1.5 py-0.5 text-xs font-bold text-slate-700 focus:outline-none focus:ring-1 focus:ring-amber-500">
+            <button id="btn-sim-next" class="px-1.5 py-0.5 bg-white hover:bg-amber-100 text-amber-800 border border-amber-200 rounded font-bold transition" title="基準日を1日進める">▶</button>
+          </div>
+
+          <!-- サマリーピル -->
+          <div id="monthly-summary-box" class="bg-white border border-slate-200/90 rounded-xl px-3 py-1 text-xs flex items-center gap-2.5 shadow-2xs">
+            <!-- JSで動的描画 -->
+          </div>
+
+          <!-- 検索ボックス -->
+          <div class="relative">
+            <input type="text" id="search-input" placeholder="科目・教室・生徒を検索..." class="w-44 sm:w-56 pl-8 pr-7 py-1 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition">
+            <svg class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+            <button id="clear-search-btn" class="hidden absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs">✕</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ================= メイン2カラム構成 ================= -->
+  <main class="flex-1 max-w-[1600px] w-full mx-auto flex flex-col lg:flex-row">
+    
+    <!-- 左カラム：月間カレンダー -->
+    <section class="flex-1 bg-white border-r border-slate-200 flex flex-col">
+      <!-- 曜日ヘッダー（月曜始まり） -->
+      <div class="calendar-grid border-b border-slate-200 bg-slate-50/50 text-center py-2 text-xs font-bold">
+        <div class="text-slate-700">月</div>
+        <div class="text-slate-700">火</div>
+        <div class="text-slate-700">水</div>
+        <div class="text-slate-700">木</div>
+        <div class="text-slate-700">金</div>
+        <div class="text-blue-600">土</div>
+        <div class="text-rose-500">日</div>
+      </div>
+
+      <!-- カレンダー日付グリッド -->
+      <div id="calendar-days-grid" class="calendar-grid flex-1 divide-x divide-y divide-slate-100 border-b border-slate-200">
+        <!-- JSでセルを生成 -->
+      </div>
+    </section>
+
+    <!-- 右カラム：選択日の詳細・操作サイドパネル -->
+    <aside class="w-full lg:w-[440px] xl:w-[480px] bg-slate-50/60 p-4 sm:p-6 flex flex-col gap-5 shrink-0 lg:max-h-[calc(100vh-105px)] lg:overflow-y-auto">
+      
+      <!-- 選択日付ヘッダー -->
+      <div class="flex items-start justify-between">
+        <div>
+          <div class="flex items-center gap-2">
+            <span id="selected-weekday" class="text-xs font-bold text-blue-600">月曜日</span>
+            <span id="selected-holiday-badge" class="hidden px-2 py-0.5 text-[11px] font-bold bg-rose-100 text-rose-600 rounded-md">祝日</span>
+          </div>
+          <h2 id="selected-date-title" class="text-xl sm:text-2xl font-bold text-slate-800 mt-0.5 tracking-tight">2026年11月16日</h2>
+        </div>
+
+        <!-- 先生モード時：授業追加ボタン -->
+        <button id="btn-toggle-add-class" class="hidden px-3 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shadow-sm flex items-center gap-1.5 transition active:scale-95">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"/></svg>
+          授業をセット
+        </button>
+      </div>
+
+      <!-- 先生モード専用：新規授業セットフォーム（折りたたみ式） -->
+      <div id="add-class-form-card" class="hidden bg-white border-2 border-indigo-200 rounded-2xl p-4 shadow-sm">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-sm font-bold text-indigo-900 flex items-center gap-1.5">
+            <span>📅</span> 新しい授業をカレンダーにセット
+          </h3>
+          <button id="btn-close-add-class" class="text-slate-400 hover:text-slate-600 text-sm font-bold">✕</button>
+        </div>
+        <form id="add-class-form" class="space-y-3">
+          <div class="grid grid-cols-3 gap-2.5">
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">時限</label>
+              <select id="input-period" class="w-full text-sm bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                <option value="1">1限</option>
+                <option value="2" selected>2限</option>
+                <option value="3">3限</option>
+                <option value="4">4限</option>
+                <option value="5">5限</option>
+                <option value="6">6限</option>
+              </select>
+            </div>
+            <div class="col-span-2">
+              <label class="block text-xs font-semibold text-slate-600 mb-1">科目名 <span class="text-rose-500">*</span></label>
+              <input type="text" id="input-subject" required placeholder="例: Javaプログラミング" class="w-full text-sm bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">教室・場所</label>
+              <input type="text" id="input-room" placeholder="例: 302教室 / Zoom" class="w-full text-sm bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">受講ルール</label>
+              <select id="input-allow-online" class="w-full text-sm bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                <option value="true">💻 オンライン選択可</option>
+                <option value="false">🏫 対面必須（登校のみ）</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="pt-1 flex justify-end gap-2">
+            <button type="button" id="btn-cancel-add-class" class="px-3 py-1.5 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition">キャンセル</button>
+            <button type="submit" class="px-4 py-1.5 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-xs transition">この日に追加する</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- 生徒モード専用：登校判定ステータスバナー -->
+      <div id="student-status-banner" class="rounded-2xl p-4 border transition-all shadow-2xs">
+        <!-- JSで動的描画 -->
+      </div>
+
+      <!-- 先生モード専用：選択日のサマリーバナー -->
+      <div id="teacher-status-banner" class="hidden rounded-2xl p-4 bg-white border border-slate-200 shadow-2xs">
+        <!-- JSで動的描画 -->
+      </div>
+
+      <!-- 授業リストエリア -->
+      <div class="flex flex-col gap-3.5" id="daily-classes-container">
+        <!-- JSで動的描画 -->
+      </div>
+
+    </aside>
+  </main>
+
+  <!-- 外部JavaScriptの読み込み -->
+  <script src="js/script.js"></script>
+</body>
+</html>
